@@ -47,3 +47,4 @@ storage/uploads/*
 .trae
 .npm-cache
 .screenshots
+.workbuddy
