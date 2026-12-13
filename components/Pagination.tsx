@@ -2,18 +2,35 @@ import Link from 'next/link'
 import { listingPageHref } from '@/lib/listing-shared'
 
 interface PaginationProps {
-  /** 列表根路径，例如 /category/qie-duan */
+  /** 列表根路径，例如 /category/qie-duan；首页传空字符串 */
   basePath: string
   /** 当前页（1-based），应与 URL 保持一致 */
   currentPage: number
   totalPages: number
+  /**
+   * 需要带查询参数的分页（例如搜索结果 /search?q=java&sort=downloads）：
+   * 传「不含 page 的 query string」，分页会输出 ?q=...&page=N。
+   * 不传则使用 /page/N 这种静态路径。
+   */
+  query?: string
+}
+
+function buildHref(basePath: string, page: number, query?: string): string {
+  if (!query) return listingPageHref(basePath, page)
+
+  const params = new URLSearchParams(query)
+  if (page > 1) params.set('page', String(page))
+  else params.delete('page')
+  const qs = params.toString()
+  const base = basePath.replace(/\/+$/, '') || '/'
+  return qs ? `${base}?${qs}` : base
 }
 
 /**
  * 服务端可渲染的分页导航：输出真实的 <a href>，让爬虫能顺着链接抓取第 2、3… 页，
  * 而不是只能靠无限滚动（无限滚动对 Google 基本不可见）。
  */
-export default function Pagination({ basePath, currentPage, totalPages }: PaginationProps) {
+export default function Pagination({ basePath, currentPage, totalPages, query }: PaginationProps) {
   if (totalPages <= 1) return null
 
   const pages = new Set<number>([1, totalPages, currentPage])
@@ -38,7 +55,11 @@ export default function Pagination({ basePath, currentPage, totalPages }: Pagina
   return (
     <nav aria-label="分页导航" className="mt-8 flex flex-wrap items-center justify-center gap-2">
       {currentPage > 1 && (
-        <Link href={listingPageHref(basePath, currentPage - 1)} rel="prev" className={`${baseClass} hover:bg-muted`}>
+        <Link
+          href={buildHref(basePath, currentPage - 1, query)}
+          rel="prev"
+          className={`${baseClass} hover:bg-muted`}
+        >
           上一页
         </Link>
       )}
@@ -53,7 +74,7 @@ export default function Pagination({ basePath, currentPage, totalPages }: Pagina
                 {page}
               </span>
             ) : (
-              <Link href={listingPageHref(basePath, page)} className={`${baseClass} hover:bg-muted`}>
+              <Link href={buildHref(basePath, page, query)} className={`${baseClass} hover:bg-muted`}>
                 {page}
               </Link>
             )}
@@ -62,7 +83,11 @@ export default function Pagination({ basePath, currentPage, totalPages }: Pagina
       })}
 
       {currentPage < totalPages && (
-        <Link href={listingPageHref(basePath, currentPage + 1)} rel="next" className={`${baseClass} hover:bg-muted`}>
+        <Link
+          href={buildHref(basePath, currentPage + 1, query)}
+          rel="next"
+          className={`${baseClass} hover:bg-muted`}
+        >
           下一页
         </Link>
       )}

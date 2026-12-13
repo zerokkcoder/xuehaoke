@@ -44,6 +44,25 @@ export async function getHeroImage(): Promise<string | null> {
   }
 }
 
+/** 首页资源列表（page 为 1-based，第 1 页由首页路由缓存，其余页走 /page/N 静态路由） */
+export async function getHomeListing(page = 1) {
+  const [total, rows] = await Promise.all([
+    prisma.resource.count(),
+    prisma.resource.findMany({
+      orderBy: { id: 'desc' },
+      skip: (page - 1) * LIST_PAGE_SIZE,
+      take: LIST_PAGE_SIZE,
+      include: { category: true, subcategory: true },
+    }),
+  ])
+
+  return {
+    total,
+    resources: rows.map(toListCard),
+    totalPages: totalPagesOf(total),
+  }
+}
+
 /** 分类列表页数据（page 为 1-based） */
 export async function getCategoryListing(slug: string, page = 1) {
   const category = await prisma.category.findFirst({

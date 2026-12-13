@@ -7,7 +7,7 @@ const KEY_HOT_TAGS = 'hot_tags'
 const KEY_SITE_SETTINGS = 'site_settings'
 const KEY_CATEGORIES = 'categories'
 const KEY_PLANS = 'plans'
-const KEY_HOMEPAGE_RESOURCES = 'homepage_resources_v2'
+const KEY_HOMEPAGE_RESOURCES = 'homepage_resources_v3'
 const KEY_GUESS_RESOURCES = 'guess_resources'
 
 export async function getCachedLatestResources(limit = 10) {
@@ -148,7 +148,7 @@ export async function getCachedHomepageResources() {
     prisma.resource.count(),
     prisma.resource.findMany({
       orderBy: { id: 'desc' },
-      take: 24,
+      take: 12,
       include: {
         category: true,
         subcategory: true,
