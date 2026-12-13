@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation'
 import prisma from '@/lib/prisma'
 import ResourceDetailClient from './ResourceDetailClient'
 import { getCachedLatestResources, getCachedHotTags, getCachedGuessResources } from '@/lib/cache'
-import { getSiteUrl, absoluteUrl, buildMetaDescription } from '@/lib/seo'
+import { getSiteUrl, absoluteUrl, buildMetaDescription, formatTagName } from '@/lib/seo'
 
 // ISR：详情页正文对所有人一致，登录态与下载链接改由客户端调用鉴权接口获取，
 // 这样页面可以缓存（原来 revalidate = 0 + 服务端读 Cookie，导致该路由无法缓存）。
@@ -27,14 +27,23 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
   if (!resource) return {}
 
-  const tagNames = resource.tags.map((t: any) => t.tag.name).filter((n: any) => n)
-  const mainTag = tagNames[0] || resource.category?.name || ''
-  const techKeywords = tagNames.slice(0, 3).join('+') || resource.category?.name || ''
-  const cleanTitle = resource.title.replace(/无秘|完结|高清|完整版/gi, '').trim()
-  const highlights = cleanTitle.length > 30 ? cleanTitle.slice(0, 30) + '...' : cleanTitle
+  const tagNames = resource.tags
+    .map((t: any) => formatTagName(t.tag.name))
+    .filter((n: any) => n)
+  const mainTag = tagNames[0] || resource.category?.name || 'IT'
+  const cleanTitle = resource.title
+    .replace(/[「」『』【】]/g, '')
+    .replace(/无秘|完结|高清|完整版/gi, '')
+    .replace(/[-_|·\s]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 
-  const optimizedTitle = `${techKeywords}视频教程 - ${highlights} | 学好课`
-  const fallbackDesc = `${mainTag}视频教程免费下载，涵盖${tagNames.join('、')}等核心技术点，适合${resource.category?.name || '编程'}学习者。`
+  // 标题：课程名 + 教程类型，不再用「ai+agent」这种关键词拼接（易被判为堆砌）
+  const displayTitle = cleanTitle || resource.title
+  const optimizedTitle = `${displayTitle} - ${mainTag}视频教程下载 | 学好课`
+  const fallbackDesc = `${displayTitle}，属于${resource.category?.name || 'IT'}分类${
+    tagNames.length ? `，涵盖${tagNames.slice(0, 4).join('、')}等内容` : ''
+  }，提供完整课程目录与高速下载。`
   const metaDescription = buildMetaDescription(resource.content, fallbackDesc)
   const canonical = `${siteUrl}/resource/${idNum}`
   const image = resource.cover ? absoluteUrl(resource.cover) : undefined
@@ -139,22 +148,33 @@ export default async function ResourceDetailPage({ params }: { params: Promise<{
     authorized,
   }
 
-  // 6. 生成结构化数据：只保留 Course + FAQ + Breadcrumb。
-  //    已删除原来伪造的 AggregateRating（用 downloadCount 冒充评分/评价数，
-  //    违反 Google 结构化数据政策，有被人工处罚的风险）。
+  // 6. 生成结构化数据：只保留 Course + Breadcrumb。
+  //    已删除原来伪造的 AggregateRating（用 downloadCount 冒充评分/评价数），
+  //    也删除了页面上并不存在的 FAQPage（结构化数据必须与可见内容一致）。
   const siteUrl = getSiteUrl()
   const resourceUrl = `${siteUrl}/resource/${resourceRaw.id}`
   const priceValue = Number(resourceRaw.price) > 0 ? Number(resourceRaw.price).toFixed(2) : "0"
+  const schemaTags = resourceRaw.tags
+    .map((t: any) => formatTagName(t.tag.name))
+    .filter(Boolean)
+  const schemaDescription = buildMetaDescription(
+    resourceRaw.content,
+    `${resourceRaw.title}，${resourceRaw.category?.name || 'IT'}方向视频教程${
+      schemaTags.length ? `，涵盖${schemaTags.slice(0, 4).join('、')}等内容` : ''
+    }，提供完整课程目录与下载。`,
+    300
+  )
   const courseSchema = {
     "@context": "https://schema.org",
     "@type": "Course",
     "name": resourceRaw.title,
-    "description": resourceRaw.content
-      ? resourceRaw.content.replace(/[#*`\[\]]/g, '').replace(/\n+/g, ' ').trim().slice(0, 500)
-      : `${resourceRaw.title} 视频教程`,
+    "description": schemaDescription,
     "url": resourceUrl,
+    "inLanguage": "zh-CN",
     "image": resourceRaw.cover ? absoluteUrl(resourceRaw.cover) : undefined,
+    "isAccessibleForFree": Number(resourceRaw.price) <= 0,
     "provider": {
+      "@id": `${siteUrl}/#organization`,
       "@type": "Organization",
       "name": "学好课",
       "url": siteUrl
@@ -171,7 +191,7 @@ export default async function ResourceDetailPage({ params }: { params: Promise<{
     "about": {
       "@type": "Thing",
       "name": resourceRaw.category?.name || "编程课程",
-      "description": resourceRaw.subcategory?.name || `${resourceRaw.tags.map((t: any) => t.tag.name).join('、')}相关课程`
+      "description": resourceRaw.subcategory?.name || `${schemaTags.join('、')}相关课程`
     }
   }
 
@@ -195,59 +215,12 @@ export default async function ResourceDetailPage({ params }: { params: Promise<{
     })),
   }
 
-  // 8. Generate FAQ Schema for AI SEO
-  const faqSchema = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    "mainEntity": [
-      {
-        "@type": "Question",
-        "name": `什么是 ${resourceRaw.title}？`,
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": resourceRaw.content 
-            ? resourceRaw.content.slice(0, 200).replace(/[\r\n#*`]+/g, ' ').trim() + (resourceRaw.content.length > 200 ? '...' : '')
-            : `${resourceRaw.title} 是一个优质的 ${resourceRaw.category.name} 资源，涵盖了${resourceRaw.tags.map((t: any) => t.tag.name).join('、')}等相关内容。`
-        }
-      },
-      {
-        "@type": "Question",
-        "name": `如何获取 ${resourceRaw.title}？`,
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": `您可以在本页面直接下载 ${resourceRaw.title}。我们提供高速下载服务，确保您能快速获取所需的 ${resourceRaw.category.name} 资料。点击页面上的“立即下载”按钮即可开始。`
-        }
-      },
-      {
-        "@type": "Question",
-        "name": `${resourceRaw.title} 是免费的吗？`,
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": Number(resourceRaw.price) > 0 
-            ? `本资源当前价格为 ${Number(resourceRaw.price).toFixed(2)} 元。加入本站 VIP 会员可享受免费下载或折扣优惠。` 
-            : `是的，${resourceRaw.title} 完全免费，您可以直接下载使用，无需支付任何费用。`
-        }
-      },
-      {
-        "@type": "Question",
-        "name": `${resourceRaw.title} 适合谁使用？`,
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": `该资源适合所有对 ${resourceRaw.category.name} 感兴趣的学习者、开发者或设计师。无论您是初学者还是有经验的专业人士，都能从中获益。`
-        }
-      }
-    ]
-  }
 
   return (
     <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(courseSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
       />
       <script
         type="application/ld+json"

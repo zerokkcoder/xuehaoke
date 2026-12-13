@@ -11,6 +11,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import 'highlight.js/styles/github-dark.css';
+import { formatTagName } from '@/lib/seo';
 
 export default function ResourceDetailClient({ 
   resource: initialResource, 
@@ -222,6 +223,21 @@ export default function ResourceDetailClient({
                 <span>{resource.subcategory || resource.category || '未分类'}</span>
               </div>
 
+              {/* 可见的课程简介：详情页原来只有课程目录，正文信息量偏低 */}
+              <p className="mb-6 text-sm md:text-base leading-relaxed text-muted-foreground">
+                {resource.title} 是
+                {resource.category ? `${resource.category}分类下的` : ''}
+                视频教程资源
+                {Array.isArray(resource.tags) && resource.tags.length > 0
+                  ? `，涉及${resource.tags
+                      .slice(0, 4)
+                      .map((t: any) => formatTagName(t.name))
+                      .filter(Boolean)
+                      .join('、')}等内容`
+                  : ''}
+                。本页整理了完整的课程目录和资源信息，方便你先了解课程结构，再决定是否下载学习。
+              </p>
+
               {/* Markdown Content */}
               <div className="prose prose-sm max-w-none text-foreground leading-relaxed mb-6">
                 <ReactMarkdown
@@ -232,7 +248,7 @@ export default function ResourceDetailClient({
                       <a {...props} target="_blank" rel="noopener noreferrer" />
                     ),
                     h1: ({ children }) => (
-                      <h1 className="text-2xl md:text-3xl font-bold mt-4 mb-2 text-foreground">{children}</h1>
+                      <h2 className="text-2xl md:text-3xl font-bold mt-4 mb-2 text-foreground">{children}</h2>
                     ),
                     h2: ({ children }) => (
                       <h2 className="text-xl md:text-2xl font-semibold mt-4 mb-2 text-foreground">{children}</h2>

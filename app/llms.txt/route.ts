@@ -1,55 +1,12 @@
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
+import { getSiteUrl } from '@/lib/seo'
 
-export const dynamic = 'force-dynamic'
 export const revalidate = 3600 // Cache for 1 hour
 
-export async function GET(req: Request) {
-  // 1. Determine Base URL (Reuse logic from sitemap)
-  const envBaseRaw = process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL || ''
-  const isLocalHost = (h: string) => /^(localhost|127\.0\.0\.1)(:|$)/i.test(h)
-  let base = ''
-  
-  if (envBaseRaw) {
-    try {
-      const u = new URL(envBaseRaw)
-      if (!isLocalHost(u.host)) {
-        base = `${u.protocol}//${u.host}`
-      }
-    } catch {}
-  }
-
-  if (!base) {
-    const rawProto = (req.headers.get('x-forwarded-proto') || '').split(',')[0].trim()
-    const rawHost = (req.headers.get('x-forwarded-host') || '').split(',')[0].trim()
-    let proto = rawProto || (process.env.NODE_ENV === 'production' ? 'https' : 'http')
-    let host = rawHost || req.headers.get('host') || new URL(req.url).host
-    
-    // Vercel / Production fix
-    if (typeof host === 'string' && /^(localhost|127\.0\.0\.1)/i.test(host)) {
-      const vercel = process.env.VERCEL_URL || ''
-      if (vercel) {
-        try {
-          const u = new URL(`https://${vercel}`)
-          host = u.host
-          proto = u.protocol.replace(':', '')
-        } catch {}
-      }
-    }
-    
-    // Force HTTPS in production
-    if (process.env.NODE_ENV === 'production' && typeof host === 'string' && !isLocalHost(host) && proto === 'http') {
-      proto = 'https'
-    }
-    if (typeof host === 'string' && host.endsWith(':443') && proto !== 'https') proto = 'https'
-    
-    base = `${proto}://${host}`
-  }
-
-  // Final HTTPS enforcement for production
-  if (process.env.NODE_ENV === 'production' && !isLocalHost(base.split('://')[1] || '') && base.startsWith('http://')) {
-    base = base.replace('http://', 'https://')
-  }
+export async function GET() {
+  // 域名统一走 getSiteUrl：线上只使用非 www，避免 llms.txt 里出现会 301 的地址
+  const base = getSiteUrl()
 
   // 2. Fetch Data
   const [siteSettingsRaw, cats, tags, latestResources] = await Promise.all([

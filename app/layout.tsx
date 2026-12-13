@@ -3,7 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/Toast";
 import { getCachedSiteSettings } from "@/lib/cache";
-import { getSiteUrl, getOrganizationSameAs } from "@/lib/seo";
+import { getSiteUrl, getOrganizationSameAs, buildMetaDescription } from "@/lib/seo";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -21,7 +21,8 @@ export async function generateMetadata(): Promise<Metadata> {
   try {
     const r = await getCachedSiteSettings()
     const title = (r?.siteName ? `${r.siteName} - 专业资源下载平台` : '学好课 - 专业资源下载平台')
-    const description = r?.siteDescription || "提供高质量的学习资料、开发工具、设计素材等资源下载服务，助力您的学习和工作。"
+    const fallbackDesc = "提供高质量的学习资料、开发工具、设计素材等资源下载服务，助力您的学习和工作。"
+    const description = r?.siteDescription ? buildMetaDescription(r.siteDescription, fallbackDesc) : fallbackDesc
     const keywords = r?.siteKeywords || "资源下载,学习资料,开发工具,设计素材,编程教程,UI设计"
     return { title, description, keywords, metadataBase: new URL(siteUrl), alternates: { canonical: './' } }
   } catch {
@@ -38,7 +39,6 @@ export async function generateMetadata(): Promise<Metadata> {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
   themeColor: '#ffffff',
 }
 
@@ -51,7 +51,7 @@ export default function RootLayout({
   const siteUrl = getSiteUrl()
   const sameAs = getOrganizationSameAs()
   return (
-    <html lang="zh">
+    <html lang="zh-CN">
       <head>
         <link rel="alternate" type="text/markdown" href="/llms.txt" title="LLMs.txt" />
       </head>
@@ -63,9 +63,13 @@ export default function RootLayout({
             __html: JSON.stringify({
               "@context": "https://schema.org",
               "@type": "Organization",
+              "@id": `${siteUrl}/#organization`,
               name: "学好课",
               url: siteUrl,
-              logo: `${siteUrl}/logo.png`,
+              logo: {
+                "@type": "ImageObject",
+                url: `${siteUrl}/logo.png`,
+              },
               ...(sameAs.length ? { sameAs } : {}),
             }),
           }}

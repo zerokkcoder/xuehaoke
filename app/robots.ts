@@ -1,24 +1,16 @@
 import { MetadataRoute } from 'next'
-
-// 规范化 URL
-function normalizeUrl(url: string): string {
-  return url.replace(/\/$/, '')
-}
+import { getSiteUrl } from '@/lib/seo'
 
 export default function robots(): MetadataRoute.Robots {
-  // 统一使用 www 版本
-  let baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.xuehaoke.top'
-  if (!baseUrl.includes('www.') && !baseUrl.includes('localhost')) {
-    baseUrl = baseUrl.replace('https://', 'https://www.')
-  }
-  baseUrl = normalizeUrl(baseUrl)
+  const baseUrl = getSiteUrl()
 
   return {
     rules: [
       {
         userAgent: '*',
         allow: '/',
-        disallow: '/admin/',
+        // 后台与接口不参与收录；搜索结果页（查询组合无限）由页面 noindex + 这里禁止抓取
+        disallow: ['/admin/', '/api/', '/search'],
       },
       {
         userAgent: [

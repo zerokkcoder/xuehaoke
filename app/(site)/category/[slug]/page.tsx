@@ -1,6 +1,9 @@
+import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import prisma from '@/lib/prisma'
 import CategoryDetailClient from './CategoryDetailClient'
+import { getCategoryListing, getHeroImage, buildCategoryIntro } from '@/lib/listing'
+import { MIN_INDEXABLE_LISTING_RESOURCES } from '@/lib/listing-shared'
 
 export const revalidate = 3600 // ISR cache for 1 hour
 
@@ -9,80 +12,69 @@ export function generateStaticParams() {
   return []
 }
 
-export default async function CategoryPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params
-  const categorySlug = decodeURIComponent(slug)
+function decodeSlug(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
 
-  // 1. Fetch category info
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params
+  const categorySlug = decodeSlug(slug)
+
   const category = await prisma.category.findFirst({
     where: { slug: categorySlug },
-    include: {
-      subcategories: {
-        select: { id: true, name: true, slug: true }
-      }
-    }
+    select: { name: true, _count: { select: { resources: true } } },
   })
 
   if (!category) {
-    return notFound()
+    return { title: '分类未找到', robots: { index: false, follow: true } }
   }
 
-  // 2. Fetch site settings
-  let siteConfig = null
-  try {
-    const rows: any[] = await prisma.$queryRawUnsafe('SELECT hero_image FROM site_settings LIMIT 1')
-    const r = rows?.[0]
-    if (r) {
-      siteConfig = { heroImage: r.hero_image ?? null }
-    }
-  } catch {}
+  const name = category.name || '分类'
+  const total = category._count?.resources || 0
+  const title = `${name}视频教程资源下载 | 学好课`
+  const description = buildCategoryIntro(name, total)
 
-  // 3. Fetch initial resources
-  const page = 1
-  const size = 6
-  const where = {
-    category: { slug: categorySlug }
+  return {
+    title,
+    description,
+    alternates: { canonical: `/category/${categorySlug}` },
+    openGraph: { title, description, type: 'website', locale: 'zh_CN' },
+    twitter: { card: 'summary', title, description },
+    // 资源过少的分类页属于薄页（设计=1、测试=2 这类），先 noindex，等资源补齐后自动恢复收录
+    robots: { index: total >= MIN_INDEXABLE_LISTING_RESOURCES, follow: true },
   }
+}
 
-  const [total, resourcesRaw] = await Promise.all([
-    prisma.resource.count({ where }),
-    prisma.resource.findMany({
-      where,
-      orderBy: { id: 'desc' }, // default 'latest'
-      take: size,
-      include: {
-        category: true,
-        subcategory: true,
-      }
-    })
-  ])
+export default async function CategoryPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params
+  const categorySlug = decodeSlug(slug)
 
-  // Transform to client format
+  const data = await getCategoryListing(categorySlug, 1)
+  if (!data) return notFound()
+
+  const { category, total, resources } = data
+  const heroImage = await getHeroImage()
+
   const initialCategory = {
-    ...category,
+    id: category.id,
+    name: category.name,
     slug: category.slug || '',
-    subcategories: category.subcategories.map(s => ({
-      ...s,
-      slug: s.slug || ''
-    }))
+    subcategories: category.subcategories.map((s) => ({ ...s, slug: s.slug || '' })),
   }
-
-  const initialResources = resourcesRaw.map((r: any) => ({
-    id: r.id,
-    title: r.title,
-    coverImage: r.cover || 'https://images.unsplash.com/photo-1515378791036-0648a3ef77b2?w=800&h=600&fit=crop',
-    category: r.subcategory?.name || r.category?.name || '其他',
-    categorySlug: r.category?.slug || null,
-    subcategorySlug: r.subcategory?.slug || null
-  }))
 
   return (
     <CategoryDetailClient
       categorySlug={categorySlug}
       initialCategory={initialCategory}
-      initialResources={initialResources}
+      initialResources={resources}
       initialTotal={total}
-      initialSiteConfig={siteConfig}
+      initialPage={1}
+      initialDescription={buildCategoryIntro(category.name, total)}
+      initialSiteConfig={heroImage ? { heroImage } : null}
     />
   )
 }

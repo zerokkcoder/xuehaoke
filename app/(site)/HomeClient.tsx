@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import ResourceCard from '@/components/ResourceCard'
 import TypewriterText from '@/components/TypewriterText'
@@ -11,23 +11,21 @@ interface HomeClientProps {
   initialResources: { id: number; coverImage: string; title: string; category: string }[]
   initialTotal: number
   initialSiteConfig: { heroImage?: string | null; siteSlogan?: string | null; siteSubtitle?: string | null; siteName?: string | null } | null
-  initialQ: string
-  initialSort: 'latest' | 'downloads' | 'views'
-  initialIntro?: string
+  initialQ?: string
+  initialSort?: 'latest' | 'downloads' | 'views'
 }
 
 export default function HomeClient({
   initialResources,
   initialTotal,
   initialSiteConfig,
-  initialQ,
-  initialSort,
-  initialIntro
+  initialQ = '',
+  initialSort = 'latest',
 }: HomeClientProps) {
   const [displayedResources, setDisplayedResources] = useState(initialResources)
   const [isLoading, setIsLoading] = useState(false)
   const [page, setPage] = useState(1)
-  const [size] = useState(6)
+  const [size] = useState(24)
   const [total, setTotal] = useState(initialTotal)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
   const lastPageRef = useRef(1)
@@ -38,14 +36,8 @@ export default function HomeClient({
   const [autoLoadEnabled, setAutoLoadEnabled] = useState(false)
   
   const router = useRouter()
-  const searchParams = useSearchParams()
-  // const qParamValue = (searchParams.get('q') || '').trim() // We use initialQ passed from server
 
   // Sync state if props change (e.g. navigation)
-  // But strictly speaking, if we navigate, the Server Component re-renders and passes new props.
-  // We should initialize state from props, but also watch for prop changes if the component isn't unmounted.
-  // In Next.js App Router, navigating with query params usually re-runs the page component.
-  
   useEffect(() => {
     setDisplayedResources(initialResources)
     setTotal(initialTotal)
@@ -62,14 +54,9 @@ export default function HomeClient({
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     const q = query.trim()
-    const currentQ = searchParams.get('q') || ''
-    if (q !== currentQ) {
-      if (q) {
-        router.push(`/?q=${encodeURIComponent(q)}`)
-      } else {
-        router.push('/')
-      }
-    }
+    if (q === initialQ.trim()) return
+    // 搜索独立到 /search（首页保持静态可缓存），搜索页本身 noindex
+    router.push(q ? `/search?q=${encodeURIComponent(q)}` : '/')
   }
 
   const loadMoreResources = async (
@@ -172,9 +159,17 @@ export default function HomeClient({
 
   const handleSortChange = (next: 'latest' | 'downloads' | 'views') => {
     if (sort === next) return
-    const url = new URL(window.location.href)
-    url.searchParams.set('sort', next)
-    router.push(url.pathname + url.search)
+    // 排序改为纯客户端切换，不再改 URL（避免首页因为 searchParams 变成动态渲染）
+    setSort(next)
+    setDisplayedResources([])
+    setTotal(0)
+    setPage(1)
+    lastPageRef.current = 0
+    loadedIdsRef.current = new Set()
+    setHasMore(true)
+    setAutoLoadEnabled(false)
+    setIsLoading(false)
+    loadMoreResources(undefined, true, next, 1)
   }
 
   const showSearchView = !!initialQ
@@ -221,12 +216,6 @@ export default function HomeClient({
               </div>
             </div>
           </section>
-
-          {initialIntro && (
-            <div className="sr-only">
-              <p>{initialIntro}</p>
-            </div>
-          )}
         </>
       )}
 
@@ -280,12 +269,22 @@ export default function HomeClient({
       {/* Featured Resources Section */}
       <section className="mt-6">
         <div className="container mx-auto">
+          {/* 搜索结果标题：/search 页面的可见 H1（首页不显示） */}
+          {showSearchView && (
+            <div className="px-4 mb-4">
+              <h1 className="text-xl md:text-2xl font-bold text-foreground">「{initialQ}」的搜索结果</h1>
+              <p className="mt-1 text-sm text-muted-foreground">共 {total} 个资源</p>
+            </div>
+          )}
           {/* Resources Grid - Waterfall Layout */}
           <div className="grid grid-auto-fit items-stretch gap-4 md:gap-5 justify-center md:justify-start">
             {displayedResources.map((resource, index) => (
               <ResourceCard key={resource.id} resource={resource} index={index} />
             ))}
           </div>
+          {showSearchView && !isLoading && displayedResources.length === 0 && (
+            <p className="py-10 text-center text-muted-foreground">没有找到与「{initialQ}」相关的资源，换个关键词试试。</p>
+          )}
           {/* Infinite scroll sentinel */}
           <div ref={sentinelRef} className="h-4" />
 

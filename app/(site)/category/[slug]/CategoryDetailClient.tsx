@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import ResourceCard from '@/components/ResourceCard'
+import Pagination from '@/components/Pagination'
+import { LIST_PAGE_SIZE, totalPagesOf } from '@/lib/listing-shared'
 
 interface CategoryDetailClientProps {
   categorySlug: string
@@ -15,6 +17,8 @@ interface CategoryDetailClientProps {
   }
   initialResources: { id: number; coverImage: string; title: string; category: string }[]
   initialTotal: number
+  initialPage: number
+  initialDescription: string
   initialSiteConfig: { heroImage?: string | null } | null
 }
 
@@ -23,17 +27,19 @@ export default function CategoryDetailClient({
   initialCategory,
   initialResources,
   initialTotal,
+  initialPage,
+  initialDescription,
   initialSiteConfig
 }: CategoryDetailClientProps) {
   const [displayedResources, setDisplayedResources] = useState(initialResources)
   const [isLoading, setIsLoading] = useState(false)
-  const [page, setPage] = useState(1)
-  const [size] = useState(6)
+  const [page, setPage] = useState(initialPage)
+  const [size] = useState(LIST_PAGE_SIZE)
   const [total, setTotal] = useState(initialTotal)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
-  const lastPageRef = useRef(1)
+  const lastPageRef = useRef(initialPage)
   const loadedIdsRef = useRef<Set<number>>(new Set(initialResources.map(r => r.id)))
-  const [hasMore, setHasMore] = useState(initialResources.length < initialTotal)
+  const [hasMore, setHasMore] = useState(initialPage * LIST_PAGE_SIZE < initialTotal)
   const [autoLoadEnabled, setAutoLoadEnabled] = useState(false)
   const [sort, setSort] = useState<'latest' | 'downloads' | 'views'>('latest')
 
@@ -150,6 +156,10 @@ export default function CategoryDetailClient({
           </div>
         </section>
 
+        {initialDescription && (
+          <p className="mb-4 text-sm md:text-base leading-relaxed text-muted-foreground">{initialDescription}</p>
+        )}
+
         <div className="card p-3 text-sm mt-4">
           <div className="flex items-center flex-wrap gap-2 mb-2">
             <span className="text-muted-foreground">分类</span>
@@ -183,6 +193,12 @@ export default function CategoryDetailClient({
             <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent"></div>
           </div>
         )}
+
+        <Pagination
+          basePath={`/category/${categorySlug}`}
+          currentPage={initialPage}
+          totalPages={totalPagesOf(initialTotal)}
+        />
       </div>
     </div>
   )
