@@ -44,7 +44,13 @@ export async function getHeroImage(): Promise<string | null> {
   }
 }
 
-/** 首页资源列表（page 为 1-based，第 1 页由首页路由缓存，其余页走 /page/N 静态路由） */
+/**
+ * 首页资源列表（page 为 1-based，第 1 页由首页路由缓存，其余页走 /page/N 静态路由）。
+ *
+ * 这里返回**原始行**（含 category/subcategory 对象），和首页第 1 页的 Redis 缓存保持一致，
+ * 由 HomePageView 统一映射成卡片数据。之前这里提前用 toListCard 转成了 { coverImage, category: string }，
+ * 首页视图再按 { cover, category.name } 取值，结果第 2 页起封面全变成默认图、分类也变成「其他」。
+ */
 export async function getHomeListing(page = 1) {
   const [total, rows] = await Promise.all([
     prisma.resource.count(),
@@ -58,7 +64,7 @@ export async function getHomeListing(page = 1) {
 
   return {
     total,
-    resources: rows.map(toListCard),
+    resources: rows,
     totalPages: totalPagesOf(total),
   }
 }
